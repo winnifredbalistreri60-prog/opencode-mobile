@@ -104,6 +104,8 @@ TOOLS = [
      {"interval_ms": {"type": "integer", "default": 500}, "resolution": {"type": "string"}, "ring": {"type": "integer", "default": 8}, "dir": {"type": "string"}}, None),
     ("camera_stop", "Stop continuous camera capture.", {}, None),
     ("camera_latest", "Return the path of the latest captured JPEG frame.", {}, None),
+    ("storage_status", "Check whether the app can access phone storage, and whether /sdcard is mounted in the embedded environment.", {}, None),
+    ("setup_storage", "Like termux-setup-storage: refresh ~/sdcard and ~/storage symlinks when access is granted, or explain how to enable it in App settings.", {}, None),
 ]
 
 CMD_MAP = {
@@ -167,6 +169,8 @@ CMD_MAP = {
     "camera_start": "camera-start",
     "camera_stop": "camera-stop",
     "camera_latest": "camera-latest",
+    "storage_status": "storage-status",
+    "setup_storage": "setup-storage",
 }
 
 def tool_schema(name, desc, props, required):
@@ -238,7 +242,7 @@ def handle(msg):
         return {"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": params.get("protocolVersion") or "2024-11-05",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "phone-mcp", "version": "0.3.0"},
+            "serverInfo": {"name": "phone-mcp", "version": "0.3.1"},
         }}
     if method == "notifications/initialized":
         return None

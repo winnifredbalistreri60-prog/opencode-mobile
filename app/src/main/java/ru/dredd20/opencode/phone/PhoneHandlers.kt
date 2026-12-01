@@ -41,6 +41,7 @@ import ru.dredd20.opencode.hardware.HardwareHandlers
 import ru.dredd20.opencode.hardware.HardwareSessionStore
 import ru.dredd20.opencode.hardware.WifiNetController
 import ru.dredd20.opencode.runtime.EmbeddedRuntime
+import ru.dredd20.opencode.storage.StorageAccessHelper
 import ru.dredd20.opencode.usb.UsbController
 import java.io.File
 import java.util.Locale
@@ -90,6 +91,8 @@ class PhoneHandlers(
                 "camera-start" -> { need(Manifest.permission.CAMERA); hardware.cameraStart(req) }
                 "camera-stop" -> hardware.cameraStop(req)
                 "camera-latest" -> hardware.cameraLatest(req)
+                "storage-status" -> storageStatus(req, setup = false)
+                "setup-storage" -> storageStatus(req, setup = true)
                 "sms-send" -> smsSend(req)
                 "sms-list" -> smsList(req)
                 "contact-list" -> contacts(req)
@@ -462,6 +465,11 @@ class PhoneHandlers(
             }
         }
         return PhoneResponse.ok(req.id, out)
+    }
+
+    private fun storageStatus(req: PhoneRequest, setup: Boolean): PhoneResponse {
+        val mounted = StorageAccessHelper.isCurrentServerBound(context)
+        return PhoneResponse.ok(req.id, StorageAccessHelper.status(context, mounted = mounted, setup = setup))
     }
 
     private fun need(vararg permissions: String) {

@@ -14,6 +14,7 @@ object GuestFiles {
         "termux-wifi-scaninfo", "termux-wifi-connect", "termux-nfc",
         "hw-session", "bluetooth", "net",
         "camera-capture", "camera-start", "camera-stop", "camera-latest",
+        "storage-status", "termux-setup-storage",
         "phone-mcp",
     )
 

@@ -39,6 +39,8 @@ import ru.dredd20.opencode.serve.ServeHealth
 import ru.dredd20.opencode.serve.ServeReuse
 import ru.dredd20.opencode.runtime.SecretFiles
 import ru.dredd20.opencode.serve.ServeState
+import ru.dredd20.opencode.storage.StorageAccess
+import ru.dredd20.opencode.storage.StorageAccessHelper
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -66,6 +68,7 @@ class RuntimeService : Service() {
             ACTION_INSTALL -> startInstall(update = false)
             ACTION_UPDATE -> startInstall(update = true)
             ACTION_START -> startServer()
+            ACTION_RESTART_FOR_STORAGE -> startServer(remountStorage = true)
             ACTION_STOP -> {
                 // Flag now (main thread) so a Start/Install that is still waiting for /api/info gives up;
                 // capture the install job now so a later Update intent is not cancelled by this Stop.
@@ -112,12 +115,12 @@ class RuntimeService : Service() {
         }
     }
 
-    private fun startServer() {
+    private fun startServer(remountStorage: Boolean = false) {
         if (installJob?.isActive == true) return
         acquireWake()
         scope.launch {
             // Waits for a Stop that is still running instead of racing it (run3 item 8).
-            val p = opLock.withLock { startLocked() }
+            val p = opLock.withLock { startLocked(remountStorage = remountStorage) }
             if (p != null) {
                 val rc = p.waitFor()
                 if (process === p) {
@@ -132,10 +135,21 @@ class RuntimeService : Service() {
     }
 
     /** Spawns serve and waits until it is healthy. Returns the live process, or null (state already set). */
-    private suspend fun startLocked(): Process? {
+    private suspend fun startLocked(remountStorage: Boolean = false): Process? {
+        val wantBind = StorageAccessHelper.canBind(this)
+        val alreadyBound = StorageAccessHelper.isCurrentServerBound(this)
+        val mustRemount = remountStorage || StorageAccess.shouldRestartToMount(
+            canBind = wantBind,
+            serverRunning = process?.isAlive == true,
+            alreadyBound = alreadyBound,
+        )
         if (process?.isAlive == true) {
-            set(Phase.RUNNING, tr("Сервер уже работает", "Server already running"))
-            return null
+            if (!mustRemount) {
+                set(Phase.RUNNING, tr("Сервер уже работает", "Server already running"))
+                return null
+            }
+            set(Phase.STARTING, tr("Перезапуск сервера, чтобы подключить /sdcard…", "Restarting the server to mount /sdcard…"))
+            stopLocked(forRemount = true)
         }
         stopRequested = false
         if (!EmbeddedRuntime.installed(this)) {
@@ -146,7 +160,9 @@ class RuntimeService : Service() {
         // Merge-only: adds our keys if missing, keeps user MCP servers and plugins.
         runCatching { GuestFiles.writeOpenCodeConfig(this) }
             .onFailure { EmbeddedRuntime.appendLog(this, "svc.log", "config merge failed: ${it.javaClass.simpleName}") }
-        set(Phase.STARTING, tr("Запуск OpenCode…", "Starting OpenCode…"))
+        set(Phase.STARTING, if (mustRemount)
+            tr("Перезапуск сервера, чтобы подключить /sdcard…", "Restarting the server to mount /sdcard…")
+        else tr("Запуск OpenCode…", "Starting OpenCode…"))
         run {
             try {
                 PhoneApiService.ensure(this@RuntimeService)
@@ -154,12 +170,18 @@ class RuntimeService : Service() {
                 val last = ServeState.read(EmbeddedRuntime.lastServeFile(this@RuntimeService))
                 val pidAlive = existing?.let { ProcTree.isAlive(it.pid) } == true
                 val healthOk = existing != null && ServeHealth.check(existing.origin, existing.password).ok
-                if (ServeReuse.shouldReuse(existing, pidAlive, healthOk, null)) {
+                val reuseWouldMissStorage = StorageAccess.shouldRestartToMount(wantBind, pidAlive || healthOk, alreadyBound)
+                if (ServeReuse.shouldReuse(existing, pidAlive, healthOk, null) && !reuseWouldMissStorage) {
                     set(Phase.RUNNING, tr("Сервер уже запущен на порту ${existing!!.port}", "Server already running on port ${existing!!.port}"))
                     agentWatcher.start(scope, existing.origin, existing.password)
                     ServeState.write(EmbeddedRuntime.lastServeFile(this@RuntimeService), existing)
                     // Keep the FGS up even though we didn't spawn; no process to wait on.
                     return null
+                }
+                if (reuseWouldMissStorage && existing != null && pidAlive) {
+                    EmbeddedRuntime.appendLog(this, "svc.log", "restarting serve so /sdcard can be mounted")
+                    killPidTree(existing.pid)
+                    process = null
                 }
                 var lastError: String? = null
                 for (attempt in 0 until 3) {
@@ -182,6 +204,7 @@ class RuntimeService : Service() {
                     ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start()
                     p.outputStream.close()
                     process = p
+                    StorageAccessHelper.writeBound(this@RuntimeService, StorageAccessHelper.prootBinds(this@RuntimeService).isNotEmpty())
                     val pid = pidOf(p)
                     val ok = waitHealthy(port, password)
                     if (ok) {
@@ -225,16 +248,34 @@ class RuntimeService : Service() {
         opLock.withLock { stopLocked() }
     }
 
-    private fun stopLocked() {
+    private fun stopLocked(forRemount: Boolean = false) {
         agentWatcher.stop()
         val p = process
         if (p != null) killTree(p, graceSec = 8)
         process = null
+        if (forRemount) {
+            EmbeddedRuntime.stateFile(this).delete()
+            return
+        }
         runCatching { PhoneApiService.stop(this) }
         EmbeddedRuntime.stateFile(this).delete()
         servePasswordFile().delete()
+        StorageAccessHelper.writeBound(this, false)
         releaseWake()
         set(Phase.IDLE, tr("Остановлено", "Stopped"))
+    }
+
+    private fun killPidTree(pid: Int, graceSec: Long = 3) {
+        if (pid <= 0) return
+        runCatching { Os.kill(pid, OsConstants.SIGTERM) }
+        val deadline = System.currentTimeMillis() + graceSec * 1000
+        while (System.currentTimeMillis() < deadline && ProcTree.isAlive(pid)) {
+            try { Thread.sleep(100) } catch (_: InterruptedException) { break }
+        }
+        if (ProcTree.isAlive(pid)) {
+            val kids = ProcTree.descendants(pid)
+            (kids + pid).forEach { runCatching { Os.kill(it, OsConstants.SIGKILL) } }
+        }
     }
 
     /**
@@ -338,6 +379,7 @@ class RuntimeService : Service() {
         const val ACTION_UPDATE = "ru.dredd20.opencode.UPDATE"
         const val ACTION_START = "ru.dredd20.opencode.START"
         const val ACTION_STOP = "ru.dredd20.opencode.STOP"
+        const val ACTION_RESTART_FOR_STORAGE = "ru.dredd20.opencode.RESTART_FOR_STORAGE"
         const val CHANNEL = "opencode_runtime"
         const val NOTIFICATION_ID = 8101
         const val OP_INSTALL = "install"

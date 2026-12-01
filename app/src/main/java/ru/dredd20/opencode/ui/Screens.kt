@@ -129,6 +129,9 @@ fun SettingsScreen(
     onPlugins: () -> Unit = {},
     termuxActions: TermuxActions? = null,
     termuxBusy: Boolean = false,
+    storageGranted: Boolean = false,
+    storageStatusText: String = "",
+    onGrantStorage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showLogs by remember { mutableStateOf(twoPane) }
@@ -179,6 +182,23 @@ fun SettingsScreen(
                 Button(onClick = onStart, enabled = (!running && !termuxBusy) || mode == RuntimeMode.REMOTE) { Text(tr("Запустить", "Start")) }
                 OutlinedButton(onClick = onStop, enabled = running || mode == RuntimeMode.REMOTE) { Text(tr("Стоп", "Stop")) }
                 OutlinedButton(onClick = onUpdate) { Text(tr("Обновить OpenCode", "Update OpenCode")) }
+            }
+            Text(tr("Доступ к файлам телефона", "Phone storage access"), style = MaterialTheme.typography.titleMedium)
+            Text(
+                storageStatusText.ifBlank {
+                    if (storageGranted) tr("Разрешён: /sdcard", "Granted: /sdcard") else tr("Нет доступа", "No access")
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                tr(
+                    "После разрешения встроенный сервер видит память телефона как /sdcard и как ~/storage (Download, Documents, DCIM и другие). Агент может открывать эти каталоги напрямую.",
+                    "Once granted, the built-in server sees the phone storage as /sdcard and as ~/storage (Download, Documents, DCIM and others). The agent can open those directories directly.",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            OutlinedButton(onClick = onGrantStorage) {
+                Text(if (storageGranted) tr("Управление доступом", "Manage access") else tr("Выдать доступ", "Grant access"))
             }
             Text(tr("Плагины (MCP)", "Plugins (MCP)"), style = MaterialTheme.typography.titleMedium)
             Text(tr("Каталог удалённых MCP-серверов и установленные серверы.", "Catalog of remote MCP servers and installed servers."), style = MaterialTheme.typography.bodySmall)

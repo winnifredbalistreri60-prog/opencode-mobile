@@ -59,6 +59,7 @@ object PhoneProtocol {
         "sms-send", "sms-list", "contact-list",
         "hw-session", "bluetooth", "wifi-scaninfo", "wifi-connect", "net",
         "nfc", "camera-capture", "camera-start", "camera-stop", "camera-latest",
+        "storage-status", "setup-storage",
     )
 
     val DANGEROUS = setOf(

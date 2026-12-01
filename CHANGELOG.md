@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 — 2026-12-01
+
+Debug build, versionCode 13. Same debug certificate as 0.1.0–0.3.0 (`65b96eb0…2a90`). Installs over 0.3.0 and keeps the environment, `opencode.json` and settings.
+
+- **Phone storage access.** Settings block with status and “Grant access”. Android 11+ uses `MANAGE_EXTERNAL_STORAGE` (system all-files screen, with a fallback intent). Android 8–10 request `READ`/`WRITE_EXTERNAL_STORAGE` (`maxSdkVersion=32`); Android 10 also has `requestLegacyExternalStorage`.
+- When access is granted, PRoot bind-mounts the external directory as `/sdcard` and `/storage/emulated/0`, and creates Termux-style `~/sdcard` and `~/storage/*` symlinks. Without access the server still starts, with no extra binds.
+- If access is granted while the embedded server is already running without `/sdcard`, the server restarts so the mount is available immediately.
+- Phone API / CLI / phone-mcp: `storage-status` and `termux-setup-storage` (`setup-storage`).
+
+
 All notable releases of this unofficial OpenCode Mobile client. The official OpenCode CLI remains a separate project ([anomalyco/opencode](https://github.com/anomalyco/opencode)).
 
 ## 0.3.0 — 2026-11-15

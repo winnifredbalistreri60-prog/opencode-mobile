@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import ru.dredd20.opencode.i18n.tr
+import ru.dredd20.opencode.storage.StorageAccessHelper
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -96,7 +97,11 @@ object EmbeddedRuntime {
     fun processBuilder(c: Context, guest: List<String>, extraEnv: Map<String, String> = emptyMap()): ProcessBuilder {
         val l = layout(c)
         val fake = prepare(c)
-        val pb = ProcessBuilder(ProotCommand.args(l, guest, fake))
+        val binds = StorageAccessHelper.prootBinds(c)
+        if (StorageAccessHelper.hasStorageAccess(c) && rootfsReady(c)) {
+            StorageAccessHelper.ensureHomeLinks(rootfsDir(c))
+        }
+        val pb = ProcessBuilder(ProotCommand.args(l, guest, fake, extraBinds = binds))
         pb.environment().clear()
         pb.environment().putAll(ProotCommand.env(l, noSeccomp(c), File(l.loader32).exists(), extraEnv))
         pb.directory(File(l.hostDir))

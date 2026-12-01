@@ -77,7 +77,7 @@ class SecretAndMcpTest {
         assertEquals("2.0", j.getString("jsonrpc"))
         assertEquals(1, j.getInt("id"))
         assertEquals("phone-mcp", j.getJSONObject("result").getJSONObject("serverInfo").getString("name"))
-        assertEquals("0.3.0", j.getJSONObject("result").getJSONObject("serverInfo").getString("version"))
+        assertEquals("0.3.1", j.getJSONObject("result").getJSONObject("serverInfo").getString("version"))
     }
 
     @Test
@@ -96,7 +96,8 @@ class SecretAndMcpTest {
         val tools = JSONObject(line).getJSONObject("result").getJSONArray("tools")
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }.toSet()
         for (n in listOf("usb_hid_read", "hw_session_expect", "bluetooth_scan", "bluetooth_spp_connect",
-                "wifi_scan", "wifi_connect", "net_mdns", "nfc_read", "camera_start", "camera_latest")) {
+                "wifi_scan", "wifi_connect", "net_mdns", "nfc_read", "camera_start", "camera_latest",
+                "storage_status", "setup_storage")) {
             assertTrue("missing tool $n in $names", n in names)
         }
     }

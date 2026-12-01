@@ -1,12 +1,13 @@
 # PROMPT: продолжение разработки OpenCode Mobile
 
-Ты продолжаешь разработку **OpenCode Mobile**: неофициального Android-клиента для [OpenCode](https://github.com/anomalyco/opencode). Это не продукт команды OpenCode. Пакет `ru.dredd20.opencode`, Kotlin + Jetpack Compose, minSdk 26, targetSdk 35. Текущая версия 0.3.0 (versionCode 12), ветка `feature/hardware` от `feature/plugins` (`455d27b`, 0.2.1). Репозиторий: github.com/winnifredbalistreri60-prog/opencode-mobile, там опубликованы `main` (0.2.0, `d09ab47`) и теги v0.1.3 / v0.2.0. 0.2.1 и 0.3.0 пока только локально, на GitHub не пушить без согласия владельца.
+Ты продолжаешь разработку **OpenCode Mobile**: неофициального Android-клиента для [OpenCode](https://github.com/anomalyco/opencode). Это не продукт команды OpenCode. Пакет `ru.dredd20.opencode`, Kotlin + Jetpack Compose, minSdk 26, targetSdk 35. Текущая версия 0.3.1 (versionCode 13), ветка `feature/storage-access` от `feature/hardware` (`9fe9969`, 0.3.0). Репозиторий: github.com/winnifredbalistreri60-prog/opencode-mobile; на GitHub уже есть релизы включая v0.3.0. 0.3.1 пока только локально, на GitHub не пушить без согласия владельца.
 
 ## Как устроено
 
 - **Встроенный режим (основной).** Приложение скачивает ubuntu-base 24.04 (sha256 по `SHA256SUMS`) и распаковывает его в свою папку. Туда ставится официальный `opencode` linux-arm64 или linux-x64, затем запускается `opencode serve` на 127.0.0.1 со случайным портом и паролем. Всё это работает в PRoot (форк Termux, бинарники в `jniLibs`). UI здесь не свой: это официальный веб-интерфейс OpenCode во встроенном WebView (Basic auth, полифил `URL.parse` для WebView 80–125).
 - **Режимы Termux и Remote.** В режиме Termux `opencode serve` запускается в Termux через `RUN_COMMAND` с `PendingIntent`. Пароль передаётся через stdin и файл 0600. Установщик: `scripts/termux-install.sh` (glibc-repo + patchelf, работает только на arm64). Режим Remote подключается к уже работающему `opencode serve` по URL. Пароль хранится зашифрованным ключом Android Keystore.
-- **Phone API и Hardware API.** В гостевой системе есть `phone-client.sh` с командами, совместимыми с Termux:API (`termux-location`, `termux-usb`, `termux-wifi-scaninfo`, `termux-nfc` и т. д.), плюс свои `hw-session`, `bluetooth`, `net`, `camera-start`. MCP-сервер `phone` отдаёт те же инструменты. Связь через unix-сокет, обработка в `PhoneHandlers` / `hardware/HardwareHandlers`. Категории доступа включаются в настройках отдельно (NFC и камера по умолчанию выкл.).
+- **Phone API и Hardware API.** В гостевой системе есть `phone-client.sh` с командами, совместимыми с Termux:API (`termux-location`, `termux-usb`, `termux-wifi-scaninfo`, `termux-nfc`, `termux-setup-storage` и т. д.), плюс свои `hw-session`, `bluetooth`, `net`, `camera-start`, `storage-status`. MCP-сервер `phone` отдаёт те же инструменты. Связь через unix-сокет, обработка в `PhoneHandlers` / `hardware/HardwareHandlers`. Категории доступа включаются в настройках отдельно (NFC и камера по умолчанию выкл.).
+- **Доступ к файлам телефона (0.3.1).** `StorageAccessHelper` проверяет `MANAGE_EXTERNAL_STORAGE` (API 30+) или `READ`/`WRITE_EXTERNAL_STORAGE` (API 26–29). При доступе PRoot делает bind `/sdcard` и `/storage/emulated/0`, в `$HOME` создаются симлинки `~/sdcard` и `~/storage/*`. Блок в настройках, автоперезапуск сервера после выдачи доступа. Без разрешения extra binds не добавляются.
 - **Плагины (MCP).** Экран «Плагины»: каталог Official MCP Registry с кэшем и офлайн-режимом. Удалённый Streamable HTTP сервер ставится в одно касание. Приложение сливает свои изменения в `opencode.json` и не перезаписывает его. После установки идёт `PUT /api/experimental/mcp/:name`. Шаблоны заголовков (`Bearer {key}`) заполняются, ключ можно сменить. Встроенный `phone` удалить нельзя.
 - **Автообновление.** Манифест `opencode-mobile-version.json` берётся из GitHub Releases (`releases/latest/download`). APK докачивается через `.part` и `Range`. Перед установкой проверяются sha256, пакет, versionCode и сертификат, установка идёт через PackageInstaller. Тестовая сборка `-PocmUpdateTestServer=http://10.0.2.2:8765` берёт обновления с локального сервера.
 
@@ -20,6 +21,7 @@
 | `backend/` | `Termux.kt` (RUN_COMMAND + PendingIntent), `TermuxScripts.kt` (serve/stop скрипты), `TermuxServe.kt`, `TermuxInstall.kt` |
 | `phone/` | `PhoneHandlers.kt`, `PhoneApiService.kt`, `UnixSocketServer.kt`, `LocationPlan.kt` |
 | `hardware/` | `HardwareHandlers.kt`, `HardwareSession.kt`, `BluetoothController.kt`, `WifiNetController.kt`, `NfcBridge.kt`, `CameraCaptureService.kt` |
+| `storage/` | `StorageAccess.kt` (чистая логика), `StorageAccessHelper.kt` (Android: доступ, intent, bind, симлинки) |
 | `plugins/` | `Registry.kt` (реестр, имена, шаблоны заголовков), `PluginsController.kt`, `McpApi.kt`, `Installed.kt` |
 | `update/` | `AppUpdater.kt`, `UpdateDownload.kt` |
 | `prefs/` | `AppPrefs.kt`, `SecretPrefs.kt` (AES-GCM, Keystore) |
@@ -57,6 +59,7 @@ Unit-тесты (JUnit) должны проходить, включая разб
 - В режиме Remote приложение не видит `opencode.json` сервера: установка из «Плагинов» действует до перезапуска сервера.
 - Сборки debug, сертификат debug.
 - Hardware API: живой обмен с USB/BLE/NFC/камерой на настоящем устройстве в этой сборке не проверялся (железа не было). Прошивка ESP32 через esptool не реализована (следующий этап).
+- Доступ к файлам телефона: системный диалог и реальные файлы в `/storage/emulated/0` на устройстве в этой сборке не проверялись.
 
 ## План следующих этапов
 

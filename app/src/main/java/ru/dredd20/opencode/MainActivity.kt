@@ -80,6 +80,8 @@ import ru.dredd20.opencode.prefs.AppPrefs
 import ru.dredd20.opencode.prefs.RuntimeMode
 import ru.dredd20.opencode.runtime.EmbeddedRuntime
 import ru.dredd20.opencode.runtime.RuntimeService
+import ru.dredd20.opencode.storage.StorageAccess
+import ru.dredd20.opencode.storage.StorageAccessHelper
 import ru.dredd20.opencode.serve.RemoteOrigin
 import ru.dredd20.opencode.serve.ServeCredentials
 import ru.dredd20.opencode.serve.ServeState
@@ -129,9 +131,18 @@ class MainActivity : ComponentActivity() {
         fileCallback = null
     }
 
-    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permTick++ }
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permTick++
+        maybeRemountStorage()
+    }
+    private val storageSettingsLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        permTick++
+        maybeRemountStorage()
+    }
     /** Bumped after a permission answer and on resume so Termux readiness is re-read. */
     private var permTick by mutableIntStateOf(0)
+    private var storageNotice by mutableStateOf<String?>(null)
+    @Volatile private var remountInFlight = false
     /** Termux mode: last start error (stderr from Termux) and whether a start is in progress. */
     private var termuxError by mutableStateOf<String?>(null)
     private var termuxBusy by mutableStateOf(false)
@@ -187,6 +198,7 @@ class MainActivity : ComponentActivity() {
         permTick++
         ru.dredd20.opencode.update.AppUpdater.onResume(this)
         NfcBridge.onResume(this)
+        maybeRemountStorage()
     }
 
     override fun onPause() {
@@ -216,6 +228,41 @@ class MainActivity : ComponentActivity() {
         if (confirmId != null) {
             // Dialog is shown in composition via PhonePending.asks
         }
+    }
+
+    private fun grantStorageAccess() {
+        if (StorageAccess.usesAllFilesAccess(Build.VERSION.SDK_INT)) {
+            val intent = StorageAccessHelper.manageAllFilesIntent(this)
+            try {
+                storageSettingsLauncher.launch(intent)
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(this, e.message ?: e.toString(), android.widget.Toast.LENGTH_LONG).show()
+            }
+        } else {
+            permissionLauncher.launch(StorageAccessHelper.runtimePermissions())
+        }
+    }
+
+    private fun maybeRemountStorage() {
+        if (AppPrefs.mode(this) != RuntimeMode.EMBEDDED) {
+            remountInFlight = false
+            return
+        }
+        val phase = RuntimeService.state.value.phase
+        if (phase == RuntimeService.Phase.STARTING || phase == RuntimeService.Phase.STOPPING) return
+        val running = RuntimeService.running
+        if (StorageAccessHelper.isCurrentServerBound(this) || !StorageAccessHelper.canBind(this) || !running) {
+            remountInFlight = false
+            return
+        }
+        if (!StorageAccessHelper.shouldRestartToMount(this, running)) {
+            remountInFlight = false
+            return
+        }
+        if (remountInFlight) return
+        remountInFlight = true
+        storageNotice = tr("Сервер перезапущен, чтобы подключить /sdcard", "Server restarted to mount /sdcard")
+        RuntimeService.send(this, RuntimeService.ACTION_RESTART_FOR_STORAGE)
     }
 
     private fun maybeAskNotifications() {
@@ -578,6 +625,7 @@ class MainActivity : ComponentActivity() {
             },
             message = listOfNotNull(
                 userMessage,
+                storageNotice,
                 when (mode) {
                     RuntimeMode.EMBEDDED -> ru.dredd20.opencode.ui.StatusText.embedded(runtimeState.message, serve?.port) { p -> tr("порт $p", "port $p") }
                     RuntimeMode.TERMUX -> serve?.let { tr("Termux 127.0.0.1:${it.port}", "Termux 127.0.0.1:${it.port}") }
@@ -602,6 +650,15 @@ class MainActivity : ComponentActivity() {
             onPlugins = onPlugins,
             termuxActions = if (mode == RuntimeMode.TERMUX) termuxActions() else null,
             termuxBusy = mode == RuntimeMode.TERMUX && termuxBusy,
+            storageGranted = StorageAccessHelper.hasStorageAccess(this),
+            storageStatusText = if (StorageAccessHelper.hasStorageAccess(this)) {
+                val mounted = StorageAccessHelper.isCurrentServerBound(this)
+                val label = tr(StorageAccess.grantedLabelRu(StorageAccessHelper.externalPath()), StorageAccess.grantedLabelEn(StorageAccessHelper.externalPath()))
+                if (mode == RuntimeMode.EMBEDDED && RuntimeService.running && !mounted && StorageAccessHelper.canBind(this)) {
+                    label + " · " + tr("сервер будет перезапущен, чтобы подключить /sdcard", "the server will restart to mount /sdcard")
+                } else label
+            } else tr("Нет доступа", "No access"),
+            onGrantStorage = { grantStorageAccess() },
             modifier = modifier,
         )
     }

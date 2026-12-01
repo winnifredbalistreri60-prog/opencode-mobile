@@ -41,7 +41,8 @@ class PhoneProtocolTest {
         assertTrue("battery-status" in PhoneProtocol.COMMANDS)
         assertFalse("eval" in PhoneProtocol.COMMANDS)
         for (cmd in listOf("hw-session", "bluetooth", "wifi-scaninfo", "wifi-connect", "net", "nfc",
-                "camera-capture", "camera-start", "camera-stop", "camera-latest")) {
+                "camera-capture", "camera-start", "camera-stop", "camera-latest",
+                "storage-status", "setup-storage")) {
             assertTrue(cmd, cmd in PhoneProtocol.COMMANDS)
         }
         assertEquals("bluetooth", PhoneProtocol.categoryFor("bluetooth"))
@@ -51,6 +52,8 @@ class PhoneProtocolTest {
         assertEquals("location", PhoneProtocol.categoryFor("wifi-scaninfo"))
         assertEquals("wifi", PhoneProtocol.categoryFor("wifi-connect"))
         assertEquals("system", PhoneProtocol.categoryFor("net"))
+        assertEquals(null, PhoneProtocol.categoryFor("storage-status"))
+        assertEquals(null, PhoneProtocol.categoryFor("setup-storage"))
         assertTrue("camera-start" in PhoneProtocol.DANGEROUS)
         assertTrue("nfc" in PhoneProtocol.DANGEROUS)
     }
