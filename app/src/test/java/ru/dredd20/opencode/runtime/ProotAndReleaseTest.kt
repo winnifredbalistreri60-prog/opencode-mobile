@@ -42,8 +42,8 @@ class ProotAndReleaseTest {
 
     @Test
     fun officialHashesPinned() {
-        assertEquals("fc0f81522aceeabac47693d88389efa2bc517ce74c2c38fd6967819fcc6e4d3b", OpenCodeRelease.LINUX_X64.sha256)
-        assertEquals("3207fb5cdec448d479242c0f1a14f4f7bdfcad3a79209b5eb8f9003725e93711", OpenCodeRelease.LINUX_ARM64.sha256)
+        assertEquals("1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7", OpenCodeRelease.LINUX_X64.sha256)
+        assertEquals("6c7390a391917b0c241a1530b2efb40ac7255d9a2c49dd363f5c7dc8178adaeb", OpenCodeRelease.LINUX_ARM64.sha256)
         assertEquals(OpenCodeRelease.LINUX_ARM64, OpenCodeRelease.forAbi("arm64-v8a"))
         assertEquals(OpenCodeRelease.LINUX_X64, OpenCodeRelease.forAbi("x86_64"))
         assertEquals(null, OpenCodeRelease.forAbi("armeabi-v7a"))

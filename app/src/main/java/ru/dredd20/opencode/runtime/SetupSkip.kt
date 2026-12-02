@@ -26,4 +26,13 @@ object SetupSkip {
 
     fun shouldSkipApt(markerExists: Boolean, gitOk: Boolean, rgOk: Boolean, pythonOk: Boolean, force: Boolean): Boolean =
         !force && markerExists && gitOk && rgOk && pythonOk
+
+    /** Prefer `.opencode-cli-version`, then `.opencode-setup-ok`. First non-blank line only. */
+    fun readInstalledVersion(cliMarker: File?, setupMarker: File?): String? {
+        fun firstLine(f: File?): String? {
+            if (f == null || !f.isFile) return null
+            return f.readText().lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+        }
+        return firstLine(cliMarker) ?: firstLine(setupMarker)
+    }
 }

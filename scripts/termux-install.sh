@@ -9,14 +9,17 @@
 #   4. add $PREFIX/bin/opencode, a launcher that clears LD_PRELOAD (termux-exec is a Bionic library)
 #      and execs the binary directly (not through grun/ld.so, so /proc/self/exe stays opencode),
 #   5. set allow-external-apps=true so OpenCode Mobile can start "opencode serve" via RUN_COMMAND.
-# Re-running is safe; it also updates the binary. Env: OCM_OPENCODE_VERSION (default 2.3.0),
-# OCM_SKIP_ALLOW_EXTERNAL=1 to leave termux.properties alone.
+# Re-running is safe; it also updates the binary. Env: OCM_OPENCODE_VERSION (unset or
+# "latest" = highest vX.Y.Z from the GitHub API; fallback 2.4.3), OCM_SKIP_ALLOW_EXTERNAL=1
+# to leave termux.properties alone.
+# Do not use /releases/latest: GitHub still points that at v1.19.6 while v2.4.3 is out.
 set -euo pipefail
 
-OC_VERSION="${OCM_OPENCODE_VERSION:-2.3.0}"
+FALLBACK_VERSION="2.4.3"
 LIB_DIR="$HOME/.local/lib/opencode"
 LAUNCHER="${PREFIX:-/data/data/com.termux/files/usr}/bin/opencode"
 MARK="OpenCode Mobile launcher"
+API_URL="https://api.github.com/repos/anomalyco/opencode/releases?per_page=20"
 
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -28,13 +31,123 @@ fi
 case "$(uname -m)" in
   aarch64|arm64)
     ASSET="opencode-linux-arm64.tar.gz"; LOADER="ld-linux-aarch64.so.1"
-    PINNED="3207fb5cdec448d479242c0f1a14f4f7bdfcad3a79209b5eb8f9003725e93711" ;;
+    FALLBACK_SHA="6c7390a391917b0c241a1530b2efb40ac7255d9a2c49dd363f5c7dc8178adaeb" ;;
   x86_64)
     ASSET="opencode-linux-x64.tar.gz"; LOADER="ld-linux-x86-64.so.2"
-    PINNED="fc0f81522aceeabac47693d88389efa2bc517ce74c2c38fd6967819fcc6e4d3b" ;;
+    FALLBACK_SHA="1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7" ;;
   *) die "unsupported CPU $(uname -m): official OpenCode is built for arm64 and x86_64 only." ;;
 esac
-[ "$OC_VERSION" = "2.3.0" ] || PINNED=""
+
+# Prints: version<TAB>url<TAB>digest_or_empty<TAB>sums_url_or_empty
+ocm_pick_release() {
+  local json="$1" asset="$2" py=""
+  if command -v python3 >/dev/null 2>&1; then py=python3
+  elif command -v python >/dev/null 2>&1; then py=python
+  fi
+  if [ -n "$py" ]; then
+    printf '%s' "$json" | "$py" -c '
+import json, re, sys
+asset = sys.argv[1]
+data = json.load(sys.stdin)
+tag_re = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+best = None
+for r in data:
+    if r.get("draft") or r.get("prerelease"):
+        continue
+    m = tag_re.match(r.get("tag_name") or "")
+    if not m:
+        continue
+    ver = tuple(int(x) for x in m.groups())
+    url = digest = sums = ""
+    for a in r.get("assets") or []:
+        name = a.get("name") or ""
+        if name == asset:
+            url = a.get("browser_download_url") or ""
+            d = (a.get("digest") or "").strip()
+            if d.lower().startswith("sha256:"):
+                hx = d.split(":", 1)[1].strip().lower()
+                if len(hx) == 64 and all(c in "0123456789abcdef" for c in hx):
+                    digest = hx
+        if name in ("SHA256SUMS", "SHA256SUMS.txt", "checksums.txt", "sha256sums.txt"):
+            sums = a.get("browser_download_url") or ""
+    if not url:
+        continue
+    if best is None or ver > best[0]:
+        best = (ver, m.group(0)[1:], url, digest, sums)
+if not best:
+    sys.exit(2)
+_, version, url, digest, sums = best
+sys.stdout.write(version + "\t" + url + "\t" + digest + "\t" + sums + "\n")
+' "$asset"
+    return $?
+  fi
+  printf '%s' "$json" | awk -v asset="$asset" '
+    function jstr(s, key,   p, rest) {
+      p = index(s, "\"" key "\"")
+      if (!p) return ""
+      rest = substr(s, p + length(key) + 2)
+      if (match(rest, /^[[:space:]]*:[[:space:]]*"/)) {
+        rest = substr(rest, RSTART + RLENGTH)
+        if (match(rest, /^[^"]*/)) return substr(rest, 1, RLENGTH)
+      }
+      return ""
+    }
+    function vnum(v,   n, a) {
+      n = split(v, a, ".")
+      if (n != 3) return 0
+      return a[1]*1000000 + a[2]*1000 + a[3]
+    }
+    function flag_true(s, key) {
+      if (index(s, "\"" key "\":true") || index(s, "\"" key "\": true")) return 1
+      return 0
+    }
+    BEGIN { RS="\"tag_name\"" }
+    NR == 1 { next }
+    {
+      s = $0
+      sub(/^[[:space:]]*:[[:space:]]*/, "", s)
+      if (match(s, /^"v[0-9]+\.[0-9]+\.[0-9]+"/)) ver = substr(s, RSTART+2, RLENGTH-3)
+      else next
+      apos = index(s, "\"assets\"")
+      head = apos ? substr(s, 1, apos) : s
+      if (flag_true(head, "draft") || flag_true(head, "prerelease")) next
+      rest = apos ? substr(s, apos) : s
+      key = "\"name\":\"" asset "\""
+      key2 = "\"name\": \"" asset "\""
+      pos = index(rest, key)
+      if (!pos) pos = index(rest, key2)
+      if (!pos) next
+      chunk = substr(rest, pos, 3000)
+      url = jstr(chunk, "browser_download_url")
+      if (url == "") next
+      digest = jstr(chunk, "digest")
+      hx = ""
+      if (digest ~ /^[Ss][Hh][Aa]256:/) {
+        hx = tolower(substr(digest, index(digest, ":") + 1))
+        if (length(hx) != 64) hx = ""
+      }
+      sums = ""
+      for (i = 1; i <= 4; i++) {
+        names[1] = "SHA256SUMS"; names[2] = "SHA256SUMS.txt"; names[3] = "checksums.txt"; names[4] = "sha256sums.txt"
+      }
+      for (i = 1; i <= 4; i++) {
+        nkey = "\"name\":\"" names[i] "\""
+        nkey2 = "\"name\": \"" names[i] "\""
+        np = index(rest, nkey)
+        if (!np) np = index(rest, nkey2)
+        if (!np) continue
+        sums = jstr(substr(rest, np, 3000), "browser_download_url")
+        if (sums != "") break
+      }
+      n = vnum(ver)
+      if (n > bestn) { bestn = n; bestv = ver; bestu = url; bestd = hx; bests = sums }
+    }
+    END {
+      if (bestv == "") exit 2
+      printf "%s\t%s\t%s\t%s\n", bestv, bestu, bestd, bests
+    }
+  '
+}
 
 APT_OPTS=(-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 export DEBIAN_FRONTEND=noninteractive
@@ -62,18 +175,42 @@ else
 fi
 [ -x "$GLIBC_LOADER" ] || die "glibc loader not found at $GLIBC_LOADER (pkg install glibc-repo glibc-runner)."
 
+OC_VERSION=""
+API_DIGEST=""
+API_SUMS=""
+WANT="${OCM_OPENCODE_VERSION:-latest}"
+if [ -z "$WANT" ] || [ "$WANT" = "latest" ]; then
+  if JSON="$(curl -fsSL --retry 3 --retry-delay 2 -H "Accept: application/vnd.github+json" -H "User-Agent: OpenCode-Mobile" "$API_URL")" \
+     && PICK="$(ocm_pick_release "$JSON" "$ASSET")"; then
+    OC_VERSION="$(printf '%s\n' "$PICK" | awk -F'\t' '{print $1}')"
+    API_DIGEST="$(printf '%s\n' "$PICK" | awk -F'\t' '{print $3}')"
+    API_SUMS="$(printf '%s\n' "$PICK" | awk -F'\t' '{print $4}')"
+    say "GitHub API: latest OpenCode is $OC_VERSION"
+  else
+    OC_VERSION="$FALLBACK_VERSION"
+    say "GitHub API unavailable, using fallback OpenCode $FALLBACK_VERSION"
+  fi
+else
+  OC_VERSION="$WANT"
+fi
+
 TMP="$(mktemp -d "${TMPDIR:-$PREFIX/tmp}/ocm-install.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 BASE="https://github.com/anomalyco/opencode/releases/download/v$OC_VERSION"
 
-say "Downloading OpenCode $OC_VERSION ($ASSET, about 120 MB)"
-curl -fL --retry 3 --retry-delay 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
-EXPECTED="$PINNED"
+EXPECTED="${API_DIGEST:-}"
+if [ -z "$EXPECTED" ] && [ "$OC_VERSION" = "$FALLBACK_VERSION" ]; then
+  EXPECTED="$FALLBACK_SHA"
+fi
 if [ -z "$EXPECTED" ]; then
-  curl -fsSL --retry 3 -o "$TMP/SHA256SUMS" "$BASE/SHA256SUMS" || die "cannot download SHA256SUMS for v$OC_VERSION"
+  SUMS_URL="${API_SUMS:-$BASE/SHA256SUMS}"
+  curl -fsSL --retry 3 -o "$TMP/SHA256SUMS" "$SUMS_URL" || die "cannot download SHA256SUMS for v$OC_VERSION"
   EXPECTED="$(awk -v f="$ASSET" '$2==f || $2=="*"f {print $1}' "$TMP/SHA256SUMS" | head -n1)"
   [ -n "$EXPECTED" ] || die "$ASSET is not listed in SHA256SUMS"
 fi
+
+say "Downloading OpenCode $OC_VERSION ($ASSET, about 120 MB)"
+curl -fL --retry 3 --retry-delay 3 -o "$TMP/$ASSET" "$BASE/$ASSET"
 ACTUAL="$(sha256sum "$TMP/$ASSET" | cut -d' ' -f1)"
 [ "$ACTUAL" = "$EXPECTED" ] || die "sha256 mismatch for $ASSET: got $ACTUAL, expected $EXPECTED"
 echo "sha256 ok: $ACTUAL"

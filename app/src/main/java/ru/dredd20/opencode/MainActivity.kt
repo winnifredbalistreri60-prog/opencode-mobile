@@ -659,6 +659,7 @@ class MainActivity : ComponentActivity() {
                 } else label
             } else tr("Нет доступа", "No access"),
             onGrantStorage = { grantStorageAccess() },
+            installedCliVersion = if (mode == RuntimeMode.EMBEDDED) EmbeddedRuntime.installedCliVersion(this) else null,
             modifier = modifier,
         )
     }

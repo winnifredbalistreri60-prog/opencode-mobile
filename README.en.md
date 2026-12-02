@@ -10,7 +10,7 @@ Package: `ru.dredd20.opencode`. Current release: **0.3.1** (versionCode 13). Bui
 
 ## What 0.3.1 includes
 
-- Embedded mode: Ubuntu 24.04 + official OpenCode 2.3.0 under PRoot, web UI sign-in without typing the serve password (native `/api/pair` + `/auth/connect/{code}`).
+- Embedded mode: Ubuntu 24.04 + the latest official OpenCode under PRoot, web UI sign-in without typing the serve password (native `/api/pair` + `/auth/connect/{code}`).
 - Termux and Remote modes (connect to an already running `opencode serve`).
 - Phone API and MCP `phone` (battery, sensors, torch, clipboard, toast, TTS, share, USB list, and more). Sensitive categories (location, camera, SMS/contacts) are off by default.
 - **Hardware API (since 0.3.0).** USB Host (serial, HID, raw transfers), hardware sessions (`expect`, session log), Bluetooth LE and SPP, Wi-Fi scan/connect and network diagnostics, foreground NFC, and CameraX frame capture with a notification. See [Hardware API](#hardware-api).
@@ -30,7 +30,7 @@ Distributed as a debug APK, not via Google Play. You can install over a previous
 1. Download `opencode-mobile-0.3.1.apk` from [Releases](https://github.com/winnifredbalistreri60-prog/opencode-mobile/releases) (once a release is published) or build it yourself.
 2. Allow installation from the chosen source and install the package.
 3. On the Setup screen, accept the unofficial-client disclaimer and tap **Install**. This needs a network connection and about 150 MB down / ~800 MB on disk (ubuntu-base + the OpenCode CLI).
-4. When you see “Ready: OpenCode 2.3.0”, tap **Start**. The official web UI opens.
+4. When you see “Ready: OpenCode …” (the version actually installed), tap **Start**. The official web UI opens.
 
 You should not have to type the serve password into the page. Do not publish `serve-state.json`, `last-serve.json`, or `local.properties`.
 
@@ -56,7 +56,7 @@ installing. Data (rootfs, settings) is kept.
 You need an **arm64** phone and Termux from F-Droid or GitHub (the Play Store build is not suitable). The official OpenCode Linux build is linked against glibc while Termux uses Bionic, so `npm i -g opencode-ai` does not work in Termux. The install script:
 
 - installs Termux's own glibc (`glibc-repo`, `glibc-runner`) and `patchelf`;
-- downloads the official `opencode-linux-<arch>.tar.gz` from GitHub and checks its sha256 (pinned in the script for 2.3.0);
+- downloads the official `opencode-linux-<arch>.tar.gz` from GitHub: the highest semver `vX.Y.Z` from the releases API (not `/releases/latest`), sha256 checked via the asset `digest` or `SHA256SUMS` (fallback 2.4.3 with pinned sums);
 - patches only the ELF interpreter to `$PREFIX/glibc/lib/ld-linux-*.so` (no RPATH change: that breaks the bundled payload);
 - adds an `opencode` command to `$PREFIX/bin` (clears `LD_PRELOAD` and runs the binary directly);
 - sets `allow-external-apps=true` and runs `termux-reload-settings`.

@@ -57,6 +57,12 @@ object EmbeddedRuntime {
     fun installed(c: Context): Boolean =
         rootfsReady(c) && File(rootfsDir(c), SETUP_MARKER).isFile && File(rootfsDir(c), "usr/local/bin/opencode").exists()
 
+    /** Version written by setup (CLI marker, else SETUP_MARKER). Not the compile-time fallback pin. */
+    fun installedCliVersion(c: Context): String? = SetupSkip.readInstalledVersion(
+        File(rootfsDir(c), SetupSkip.CLI_VERSION_MARKER),
+        File(rootfsDir(c), SETUP_MARKER),
+    )
+
     /** Like MURF: PROOT_NO_SECCOMP only when host/noseccomp exists (set after a failed self-test). */
     fun noSeccomp(c: Context) = File(hostDir(c), "noseccomp").isFile
 

@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Test-only overrides (-PocmVersionCode / -PocmVersionName) build the fake 0.1.4 for update tests.
-        versionCode = (providers.gradleProperty("ocmVersionCode").orNull ?: "13").toInt()
-        versionName = providers.gradleProperty("ocmVersionName").orNull ?: "0.3.1"
+        versionCode = (providers.gradleProperty("ocmVersionCode").orNull ?: "14").toInt()
+        versionName = providers.gradleProperty("ocmVersionName").orNull ?: "0.3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         // Only arm64 and x86_64 have an official OpenCode binary. The APK still

@@ -65,8 +65,8 @@ fun SetupScreen(
         Text(tr("Неофициальный клиент, не продукт команды OpenCode.", "Unofficial client, not a product of the OpenCode team."), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
         Text(
             tr(
-                "Будет скачан Ubuntu 24.04 и официальный OpenCode ${OpenCodeRelease.VERSION} (проверка sha256). Нужен интернет. Загрузка около 150 МБ, на диске после установки около 800 МБ. Затем поднимется локальный сервер.",
-                "This will download Ubuntu 24.04 and official OpenCode ${OpenCodeRelease.VERSION} (sha256 verified). Internet is required. About 150 MB download and about 800 MB on disk after setup, then a local server is started.",
+                "Будет скачан Ubuntu 24.04 и актуальный официальный OpenCode с GitHub (проверка sha256; если API недоступен, ставится ${OpenCodeRelease.FALLBACK_VERSION}). Нужен интернет. Загрузка около 150 МБ, на диске после установки около 800 МБ. Затем поднимется локальный сервер.",
+                "This will download Ubuntu 24.04 and the latest official OpenCode from GitHub (sha256 verified; if the API is unavailable, ${OpenCodeRelease.FALLBACK_VERSION} is installed). Internet is required. About 150 MB download and about 800 MB on disk after setup, then a local server is started.",
             ),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.fillMaxWidth(),
@@ -132,6 +132,7 @@ fun SettingsScreen(
     storageGranted: Boolean = false,
     storageStatusText: String = "",
     onGrantStorage: () -> Unit = {},
+    installedCliVersion: String? = null,
     modifier: Modifier = Modifier,
 ) {
     var showLogs by remember { mutableStateOf(twoPane) }
@@ -177,6 +178,13 @@ fun SettingsScreen(
             Text(if (message.isBlank()) phase else "$phase — $message", style = MaterialTheme.typography.bodySmall)
             if (phase == "STOPPING" || termuxBusy) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (mode == RuntimeMode.EMBEDDED) {
+                Text(
+                    if (installedCliVersion.isNullOrBlank()) tr("OpenCode в среде ещё не установлен", "OpenCode is not installed in the environment yet")
+                    else tr("Установлен OpenCode $installedCliVersion", "Installed OpenCode $installedCliVersion"),
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onStart, enabled = (!running && !termuxBusy) || mode == RuntimeMode.REMOTE) { Text(tr("Запустить", "Start")) }

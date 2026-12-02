@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.2 — 2026-12-02
+
+Debug build, versionCode 14. Same debug certificate as 0.1.0–0.3.1 (`65b96eb0…2a90`). Installs over 0.3.1 and keeps the environment, `opencode.json` and settings.
+
+- **OpenCode CLI update no longer pins 2.3.0.** Install and “Update OpenCode” query `anomalyco/opencode` releases (`per_page=20`), skip drafts/prereleases/non-`vX.Y.Z` tags, and pick the highest semver that has the linux-arm64 or linux-x64 tarball. GitHub `/releases/latest` is not used (it still points at v1.19.6).
+- sha256 comes from the GitHub asset `digest` (`sha256:…`, present on v2.4.3 and matching `SHA256SUMS`). If `digest` is missing, `SHA256SUMS` / `checksums.txt` is fetched. If the API fails or no checksum is available, the app installs pinned **2.4.3** and never installs an unverified binary.
+- The tarball is cached as `opencode-<version>-<asset>` so a leftover 2.3.0 archive is not reused. `.opencode-setup-ok` and the settings screen show the version actually installed.
+- `termux-install.sh` uses the same latest-from-API logic when `OCM_OPENCODE_VERSION` is unset or `latest`.
+
 ## 0.3.1 — 2026-12-01
 
 Debug build, versionCode 13. Same debug certificate as 0.1.0–0.3.0 (`65b96eb0…2a90`). Installs over 0.3.0 and keeps the environment, `opencode.json` and settings.

@@ -10,7 +10,7 @@
 
 ## Что умеет 0.3.1
 
-- Встроенный режим: Ubuntu 24.04 + официальный OpenCode 2.3.0 в PRoot, вход в веб-UI без ручного ввода пароля (нативный `/api/pair` + `/auth/connect/{code}`).
+- Встроенный режим: Ubuntu 24.04 + актуальный официальный OpenCode в PRoot, вход в веб-UI без ручного ввода пароля (нативный `/api/pair` + `/auth/connect/{code}`).
 - Режимы Termux и Remote (подключение к уже запущенному `opencode serve`).
 - Phone API и MCP `phone` (батарея, сенсоры, фонарик, буфер, toast, TTS, share, USB и др.). Чувствительные категории (геолокация, фото, SMS/контакты, NFC) по умолчанию выключены.
 - **Hardware API (с 0.3.0).** USB Host (serial, HID, raw transfer), сессии с железом (`expect`, журнал), Bluetooth LE и SPP, Wi-Fi scan/connect и сетевая диагностика, NFC на переднем плане, захват кадров CameraX с уведомлением. Подробности в разделе [Hardware API](#hardware-api).
@@ -30,7 +30,7 @@
 1. Скачайте `opencode-mobile-0.3.1.apk` из [Releases](https://github.com/winnifredbalistreri60-prog/opencode-mobile/releases) (когда релиз будет опубликован) или соберите сами.
 2. Разрешите установку из неизвестного источника и установите пакет.
 3. На экране Setup подтвердите дисклеймер и нажмите **Install**. Нужны интернет и примерно 150 МБ сети / ~800 МБ на диске (ubuntu-base + OpenCode CLI).
-4. После «Ready: OpenCode 2.3.0» нажмите **Start**. Откроется официальный веб-UI.
+4. После «Ready: OpenCode …» (показана реально установленная версия) нажмите **Start**. Откроется официальный веб-UI.
 
 Пароль сервера **не** нужно вводить в страницу. Не публикуйте `serve-state.json`, `last-serve.json` и вывод `local.properties`.
 
@@ -56,7 +56,7 @@
 Нужен телефон **arm64** и Termux из F-Droid или GitHub (Termux из Google Play не подходит). Официальный OpenCode для Linux собран под glibc, а Termux живёт на Bionic, поэтому `npm i -g opencode-ai` в Termux не работает. Скрипт установки делает так:
 
 - ставит glibc самого Termux (`glibc-repo`, `glibc-runner`) и `patchelf`;
-- скачивает официальный `opencode-linux-<arch>.tar.gz` с GitHub и проверяет sha256 (для 2.3.0 суммы зашиты в скрипт);
+- скачивает официальный `opencode-linux-<arch>.tar.gz` с GitHub: берётся максимальный semver `vX.Y.Z` из API релизов (не `/releases/latest`), sha256 проверяется по `digest` или `SHA256SUMS` (запасной вариант 2.4.3 с зашитыми суммами);
 - меняет у бинарника только ELF-интерпретатор на `$PREFIX/glibc/lib/ld-linux-*.so` (RPATH не трогает: он ломает встроенный payload);
 - кладёт команду `opencode` в `$PREFIX/bin` (убирает `LD_PRELOAD` и запускает бинарник напрямую);
 - включает `allow-external-apps=true` и выполняет `termux-reload-settings`.

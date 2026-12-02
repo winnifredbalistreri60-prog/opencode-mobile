@@ -29,7 +29,7 @@ class SetupPipeline(
         val c = context
         val abi = EmbeddedRuntime.abi() ?: fail(1, "abi", tr("Нет официального OpenCode для этого процессора. Используйте удалённый сервер.", "No official OpenCode binary for this CPU. Use a remote server."))
         val arch = UbuntuBase.archFor(abi) ?: fail(1, "abi", tr("ABI $abi не поддерживается", "ABI $abi is not supported"))
-        val artifact = OpenCodeRelease.forAbi(abi) ?: fail(1, "abi", tr("Нет сборки OpenCode для $abi", "No OpenCode build for $abi"))
+        if (OpenCodeRelease.forAbi(abi) == null) fail(1, "abi", tr("Нет сборки OpenCode для $abi", "No OpenCode build for $abi"))
         val free = EmbeddedRuntime.freeMb(c)
         if (free in 0 until MinFreeSpace.MEGABYTES) {
             fail(0, "space", tr("Мало места: $free МБ, нужно ≥ ${MinFreeSpace.MEGABYTES} МБ", "Not enough space: $free MB, need ≥ ${MinFreeSpace.MEGABYTES} MB"))
@@ -41,13 +41,34 @@ class SetupPipeline(
             fail(1, "rootfs", tr("Сначала установите среду", "Install the environment first"))
         }
 
+        progress("running", 1, "cli", tr("Ищу свежий OpenCode на GitHub…", "Looking up the latest OpenCode on GitHub…"))
+        val resolved = resolveOpenCode(abi)
+        val srcNote = when (resolved.source) {
+            OpenCodeRelease.Source.Fallback -> resolved.note?.let { " ($it)" } ?: ""
+            OpenCodeRelease.Source.Api -> ""
+        }
+        if (resolved.source == OpenCodeRelease.Source.Fallback) {
+            progress(
+                "running", 2, "cli",
+                tr(
+                    "Ставлю запасной OpenCode ${resolved.version}$srcNote",
+                    "Installing fallback OpenCode ${resolved.version}$srcNote",
+                ),
+            )
+        } else {
+            progress(
+                "running", 2, "cli",
+                tr("Будет установлен OpenCode ${resolved.version}", "Will install OpenCode ${resolved.version}"),
+            )
+        }
+
         selfTestProot(c)
-        installOpenCode(c, artifact, cancelled, force = updateCliOnly)
+        installOpenCode(c, resolved, cancelled, force = updateCliOnly)
         if (cancelled()) throw java.util.concurrent.CancellationException("cancelled")
         installAptAndHelpers(c, cancelled)
         writeConfig(c)
-        File(EmbeddedRuntime.rootfsDir(c), EmbeddedRuntime.SETUP_MARKER).writeText(OpenCodeRelease.VERSION + "\n")
-        progress("done", 100, "done", tr("Готово: OpenCode ${OpenCodeRelease.VERSION}", "Ready: OpenCode ${OpenCodeRelease.VERSION}"))
+        File(EmbeddedRuntime.rootfsDir(c), EmbeddedRuntime.SETUP_MARKER).writeText(resolved.version + "\n")
+        progress("done", 100, "done", tr("Готово: OpenCode ${resolved.version}", "Ready: OpenCode ${resolved.version}"))
     }
 
     private fun installUbuntu(c: Context, arch: String, cancelled: () -> Boolean) {
@@ -125,24 +146,43 @@ class SetupPipeline(
         EmbeddedRuntime.appendLog(c, "install.log", "proot ok: " + r.stdout.trim().replace('\n', ' '))
     }
 
-    private fun installOpenCode(c: Context, artifact: OpenCodeRelease.Artifact, cancelled: () -> Boolean, force: Boolean = false) {
+    private fun resolveOpenCode(abi: String): OpenCodeRelease.Resolved {
+        return OpenCodeRelease.resolve(abi) { url, headers ->
+            val b = okhttp3.Request.Builder().url(url)
+            headers.forEach { (k, v) -> b.header(k, v) }
+            client.newCall(b.build()).execute().use { r ->
+                if (!r.isSuccessful) error("HTTP ${r.code}")
+                r.body.string()
+            }
+        } ?: fail(1, "abi", tr("Нет сборки OpenCode для $abi", "No OpenCode build for $abi"))
+    }
+
+    private fun installOpenCode(c: Context, resolved: OpenCodeRelease.Resolved, cancelled: () -> Boolean, force: Boolean = false) {
+        val artifact = resolved.artifact
+        val version = resolved.version
+        if (artifact.sha256.isBlank()) {
+            fail(40, "cli", tr("нет sha256 для OpenCode $version, установка отменена", "no sha256 for OpenCode $version, install cancelled"))
+        }
         val destDir = File(EmbeddedRuntime.rootfsDir(c), "usr/local/bin")
         val dest = File(destDir, "opencode")
         val versionMarker = File(EmbeddedRuntime.rootfsDir(c), SetupSkip.CLI_VERSION_MARKER)
-        val installedVer = versionMarker.takeIf { it.isFile }?.readText()?.trim()
+        val installedVer = SetupSkip.readInstalledVersion(
+            versionMarker,
+            File(EmbeddedRuntime.rootfsDir(c), EmbeddedRuntime.SETUP_MARKER),
+        )
         val already = SetupSkip.shouldSkipOpenCodeInstall(
             binaryExists = dest.isFile && dest.canExecute(),
             installedVersion = installedVer,
-            wantedVersion = OpenCodeRelease.VERSION,
+            wantedVersion = version,
             force = force,
         )
         if (already) {
-            progress("running", 76, "cli", tr("OpenCode ${OpenCodeRelease.VERSION} уже установлен, загрузка пропущена", "OpenCode ${OpenCodeRelease.VERSION} already installed, skipping download"))
+            progress("running", 76, "cli", tr("OpenCode $version уже установлен, загрузка пропущена", "OpenCode $version already installed, skipping download"))
             return
         }
-        progress("running", 40, "cli", tr("Загрузка OpenCode ${OpenCodeRelease.VERSION} (${artifact.name})", "Downloading OpenCode ${OpenCodeRelease.VERSION} (${artifact.name})"))
-        val tarball = File(EmbeddedRuntime.cacheDir(c), artifact.name)
-        download("cli", tarball, OpenCodeRelease.url(artifact), artifact.sha256, 40, 70, cancelled)
+        progress("running", 40, "cli", tr("Загрузка OpenCode $version (${artifact.name})", "Downloading OpenCode $version (${artifact.name})"))
+        val tarball = File(EmbeddedRuntime.cacheDir(c), resolved.cacheFileName())
+        download("cli", tarball, resolved.url, artifact.sha256, 40, 70, cancelled)
         progress("running", 72, "cli", tr("Установка бинарника OpenCode", "Installing the OpenCode binary"))
         destDir.mkdirs()
         val extractTo = File(EmbeddedRuntime.cacheDir(c), "cli-unpack").apply { if (exists()) EmbeddedRuntime.deleteTree(this); mkdirs() }
@@ -161,8 +201,8 @@ class SetupPipeline(
         } finally {
             EmbeddedRuntime.deleteTree(extractTo)
         }
-        versionMarker.writeText(OpenCodeRelease.VERSION + "\n")
-        progress("running", 76, "cli", tr("OpenCode ${OpenCodeRelease.VERSION} установлен", "OpenCode ${OpenCodeRelease.VERSION} installed"))
+        versionMarker.writeText(version + "\n")
+        progress("running", 76, "cli", tr("OpenCode $version установлен", "OpenCode $version installed"))
     }
 
     private fun installAptAndHelpers(c: Context, cancelled: () -> Boolean) {

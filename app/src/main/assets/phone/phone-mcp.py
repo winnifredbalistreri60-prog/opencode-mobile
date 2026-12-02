@@ -242,7 +242,7 @@ def handle(msg):
         return {"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": params.get("protocolVersion") or "2024-11-05",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "phone-mcp", "version": "0.3.1"},
+            "serverInfo": {"name": "phone-mcp", "version": "0.3.2"},
         }}
     if method == "notifications/initialized":
         return None

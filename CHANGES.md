@@ -1,36 +1,37 @@
-# OpenCode Mobile 0.3.1-debug: доступ к файлам телефона
+# OpenCode Mobile 0.3.2-debug: обновление OpenCode CLI с GitHub
 
 Неофициальный Android-клиент OpenCode (не продукт команды OpenCode).
-Пакет: `ru.dredd20.opencode`. versionName **0.3.1**, versionCode **13**.
-Подпись: тот же debug-сертификат, что у 0.1.0–0.3.0
+Пакет: `ru.dredd20.opencode`. versionName **0.3.2**, versionCode **14**.
+Подпись: тот же debug-сертификат, что у 0.1.0–0.3.1
 (SHA-256 `65b96eb07abe416771b1a8c96184d87641d2e1cf51954ec340d40d34b32d2a90`). Ключа в репозитории нет.
-Ветка `feature/storage-access` от `9fe9969` (0.3.0, `feature/hardware`). На GitHub не выкладывалось.
+Ветка `feature/opencode-cli-update` от `529a282` (0.3.1, `feature/storage-access`). На GitHub не выкладывалось в этом коммите.
 
-## Доступ к файлам телефона
+## В чём была ошибка
 
-В настройках есть блок «Доступ к файлам телефона»: статус («Разрешён: /sdcard …» или «Нет доступа») и кнопка «Выдать доступ».
-На Android 11+ (API 30+) открывается системный экран «Доступ ко всем файлам» (`MANAGE_EXTERNAL_STORAGE`).
-На Android 8–10 запрашиваются `READ_EXTERNAL_STORAGE` и `WRITE_EXTERNAL_STORAGE` (в манифесте с `maxSdkVersion=32`, плюс `requestLegacyExternalStorage` для Android 10).
+Кнопка «Обновить OpenCode» и первая установка брали бинарник из жёстко зашитой версии **2.3.0** (`OpenCodeRelease.kt` и `termux-install.sh`). Запрос просто заново скачивал ту же 2.3.0. У `anomalyco/opencode` уже есть `v2.4.3` и новее, а их `/releases/latest` до сих пор указывает на `v1.19.6`, поэтому этот URL использовать нельзя.
 
-Если доступ есть и каталог внешней памяти существует, встроенный PRoot монтирует его как `/sdcard` и `/storage/emulated/0`.
-В `$HOME` создаются симлинки в стиле Termux: `~/sdcard` и `~/storage/{shared,downloads,documents,dcim,pictures,movies,music}`.
-Без разрешения сервер стартует как раньше, без этих bind-mount.
+## Как теперь выбирается версия
 
-Если доступ выдали, когда встроенный сервер уже работал без `/sdcard`, он сам перезапускается, и в настройках появляется сообщение об этом. Ручной перезапуск приложения не нужен.
+При установке и обновлении CLI приложение запрашивает `https://api.github.com/repos/anomalyco/opencode/releases?per_page=20` (заголовки `Accept: application/vnd.github+json`, `User-Agent: OpenCode-Mobile`).
 
-## Phone API и CLI
+- Игнорируются `draft`, `prerelease` и теги не вида `vX.Y.Z` (например `process-daemon-v0.6.0`).
+- Берутся только релизы, где есть нужный ассет: `opencode-linux-arm64.tar.gz` или `opencode-linux-x64.tar.gz`.
+- Выбирается максимальная версия по semver, поэтому `v2.4.3` побеждает `v1.19.6`.
+- sha256 берётся из поля ассета `digest` (`sha256:…`). На живом ответе API 2026-12-02 у `v2.4.3` digest есть и совпадает с файлом `SHA256SUMS` того же релиза:
+  - linux-arm64 `6c7390a391917b0c241a1530b2efb40ac7255d9a2c49dd363f5c7dc8178adaeb`
+  - linux-x64 `1bf509e8055b00693bf14d1623fd74712a7c6c107565e2acf38044944e7535d7`
+- Если `digest` нет, скачивается `SHA256SUMS` (или `checksums.txt`) и из него берётся сумма.
+- Если API недоступен (сеть, rate limit) или у свежего релиза нет ни digest, ни файла сумм, ставится запасной **2.4.3** с проверенными хешами. Без контрольной суммы бинарник не ставится.
 
-- `storage-status` — JSON: `granted`, `externalPath`, `mounted`, `paths` (`/sdcard`, `/storage/emulated/0`, `~/storage`), при отказе — `hint`.
-- `setup-storage` и CLI `termux-setup-storage`: при доступе обновляют симлинки `~/storage`, без доступа печатают, как включить его в настройках приложения.
-- Тот же статус доступен как инструменты MCP `phone`: `storage_status` и `setup_storage`.
-- Команды не привязаны к категории настроек и не считаются опасными: это проверка доступа, а не чтение чужих файлов через сокет.
+Архив кэшируется под именем `opencode-<версия>-<имя ассета>`, чтобы старый файл 2.3.0 не подставлялся повторно. В `.opencode-setup-ok` и `.opencode-cli-version` записывается реально установленная версия. В настройках показывается она, а не зашитый fallback.
+
+`scripts/termux-install.sh` (и копия в assets): если `OCM_OPENCODE_VERSION` не задана или равна `latest`, та же схема через GitHub API, запасной вариант 2.4.3 и те же хеши.
 
 ## Тесты
 
-143 unit-теста, 0 ошибок (было 132). Новые: проверка доступа на API 30 и 26–29, bind-аргументы proot с доступом и без, симлинки `~/storage`, intent «всех файлов» и fallback, JSON статуса, разбор команд Phone API.
+Юнит-тесты: выбор максимального semver, пропуск draft/prerelease/чужих тегов и релизов без нужного ассета, разбор `digest` и `SHA256SUMS`, fallback, версионированное имя кэша, прежние проверки.
 
 ## Что не проверялось
 
-На этой машине нет физического телефона и не запускался эмулятор для диалога «Доступ ко всем файлам».
-Не проверялись: выдача `MANAGE_EXTERNAL_STORAGE` на реальном Android 11+, runtime-разрешения на Android 8–10, чтение и запись настоящих файлов в `/storage/emulated/0` из агента, выбор каталога в WebView после монтирования, работа после отзыва доступа.
-Hardware API, живой Termux на arm64, OAuth, esptool и Android 8–11 по-прежнему не прогонялись на устройстве.
+Живая установка или обновление CLI на телефоне и эмуляторе не запускались (по заданию эмулятор не трогать). Не проверялись: реальная кнопка «Обновить OpenCode» при уже установленной 2.3.0, скачивание ~130 МБ архива 2.4.3, работа нового бинарника в PRoot, Termux-установщик с `latest` на arm64, поведение при rate limit GitHub API на устройстве.
+Hardware API, живой Termux на arm64, OAuth, esptool, Android 8–11 и доступ к файлам телефона на устройстве по-прежнему не прогонялись.

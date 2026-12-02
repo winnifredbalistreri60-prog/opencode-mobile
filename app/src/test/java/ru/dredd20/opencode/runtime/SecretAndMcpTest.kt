@@ -77,7 +77,7 @@ class SecretAndMcpTest {
         assertEquals("2.0", j.getString("jsonrpc"))
         assertEquals(1, j.getInt("id"))
         assertEquals("phone-mcp", j.getJSONObject("result").getJSONObject("serverInfo").getString("name"))
-        assertEquals("0.3.1", j.getJSONObject("result").getJSONObject("serverInfo").getString("version"))
+        assertEquals("0.3.2", j.getJSONObject("result").getJSONObject("serverInfo").getString("version"))
     }
 
     @Test
