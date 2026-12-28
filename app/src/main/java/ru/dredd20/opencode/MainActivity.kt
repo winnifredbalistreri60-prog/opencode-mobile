@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             BackHandler(enabled = dest == Dest.Settings || dest == Dest.About || dest == Dest.Plugins) {
-                dest = if (EmbeddedRuntime.installed(this@MainActivity) || AppPrefs.mode(this@MainActivity) != RuntimeMode.EMBEDDED) Dest.Session else Dest.Setup
+                dest = initialDest()
             }
             // `tick` is read so prefs/files/progress recompose after install, start, or a mode change.
             val mode = remember(tick, runtimeState) { AppPrefs.mode(this) }
@@ -360,13 +360,13 @@ class MainActivity : ComponentActivity() {
                         title = { Text(titleFor(dest)) },
                         navigationIcon = {
                             if (dest != Dest.Session && dest != Dest.Setup && dest != Dest.Unsupported) {
-                                IconButton(onClick = { dest = if (installed || mode != RuntimeMode.EMBEDDED) Dest.Session else Dest.Setup }) {
+                                IconButton(onClick = { dest = initialDest() }) {
                                     Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                                 }
                             }
                         },
                         actions = {
-                            if (dest == Dest.Session) {
+                            if (dest == Dest.Session || dest == Dest.Setup) {
                                 IconButton(onClick = { dest = Dest.Plugins }) {
                                     Icon(Icons.Default.Extension, contentDescription = tr("Плагины", "Plugins"))
                                 }
