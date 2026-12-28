@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3 — 2026-12-28
+
+Release build, versionCode 15. Back up local data and uninstall earlier builds before installing this version. The signing certificate has changed.
+
+- Open app settings and MCP plugins from the setup screen before the server starts.
+- Back navigation uses the current runtime mode and installation state.
+
 ## 0.3.2 — 2026-12-02
 
 Debug build, versionCode 14. Same debug certificate as 0.1.0–0.3.1 (`65b96eb0…2a90`). Installs over 0.3.1 and keeps the environment, `opencode.json` and settings.

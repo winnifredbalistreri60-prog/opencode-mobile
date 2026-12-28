@@ -20,3 +20,7 @@ keystore/
 # Release assets produced by scripts/make-release.sh
 dist/
 *.idsig
+
+*.p12
+*.pfx
+*signing-password*

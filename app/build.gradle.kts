@@ -15,8 +15,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Test-only overrides (-PocmVersionCode / -PocmVersionName) build the fake 0.1.4 for update tests.
-        versionCode = (providers.gradleProperty("ocmVersionCode").orNull ?: "14").toInt()
-        versionName = providers.gradleProperty("ocmVersionName").orNull ?: "0.3.2"
+        versionCode = (providers.gradleProperty("ocmVersionCode").orNull ?: "15").toInt()
+        versionName = providers.gradleProperty("ocmVersionName").orNull ?: "0.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         // Only arm64 and x86_64 have an official OpenCode binary. The APK still
@@ -45,13 +45,8 @@ android {
     }
 
     signingConfigs {
-        // Same debug cert as 0.1.0/0.1.1 (SHA-256 65b96eb0…2a90). The keystore is
-        // NOT in git: set debug.keystore in local.properties or OPENCODE_DEBUG_KEYSTORE.
         getByName("debug") {
-            storeFile = debugKeystoreFile()
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            debugKeystoreFile()?.let { storeFile = it }
         }
     }
 
@@ -62,7 +57,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            // No signingConfig: this tree is not used to ship a release APK.
+            // Sign the release APK outside Gradle.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -110,21 +105,14 @@ dependencies {
     testImplementation(libs.org.json)
 }
 
-// Resolve the 0.1.0 debug keystore without keeping it in the repository.
-fun debugKeystoreFile(): File {
+// Optional local debug keystore. Release signing is separate.
+fun debugKeystoreFile(): File? {
     val props = Properties()
     val lp = rootProject.file("local.properties")
     if (lp.isFile) lp.inputStream().use { props.load(it) }
     val raw = sequenceOf(
         props.getProperty("debug.keystore"),
         System.getenv("OPENCODE_DEBUG_KEYSTORE"),
-        "/workspace/opencode-android-keys/debug-v0.1.keystore",
-    ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.first()
-    val f = File(raw)
-    if (!f.isFile) {
-        throw GradleException(
-            "Debug keystore not found at $f. Copy debug-v0.1.keystore and set debug.keystore in local.properties or OPENCODE_DEBUG_KEYSTORE.",
-        )
-    }
-    return f
+    ).mapNotNull { it?.trim()?.takeIf(String::isNotBlank) }.firstOrNull() ?: return null
+    return file(raw).also { require(it.isFile) { "Debug keystore not found" } }
 }

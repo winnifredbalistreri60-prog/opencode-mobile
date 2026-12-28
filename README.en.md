@@ -4,11 +4,11 @@ Unofficial Android client for [OpenCode](https://opencode.ai). **This is not a p
 
 The app runs the official Linux `opencode serve` binary (linux-arm64 or linux-x64) inside an Ubuntu 24.04 PRoot environment and shows the **official web UI** in a WebView. A built-in Phone API (Termux:API-compatible command names plus an MCP server named `phone`) lets the agent use device sensors and features.
 
-Package: `ru.dredd20.opencode`. Current release: **0.3.1** (versionCode 13). Builds in this tree are **debug**.
+Package `ru.dredd20.opencode` · **0.3.3** (versionCode 15)
 
 [Русский README](README.md) · [Changelog](CHANGELOG.md) · [Third-party notices](NOTICE)
 
-## What 0.3.1 includes
+## What 0.3.3 includes
 
 - Embedded mode: Ubuntu 24.04 + the latest official OpenCode under PRoot, web UI sign-in without typing the serve password (native `/api/pair` + `/auth/connect/{code}`).
 - Termux and Remote modes (connect to an already running `opencode serve`).
@@ -21,13 +21,13 @@ Package: `ru.dredd20.opencode`. Current release: **0.3.1** (versionCode 13). Bui
 - **Plugins (since 0.2.0).** A “Plugins” screen (puzzle icon in the top bar, or App settings → Plugins): a catalog of remote MCP servers from the Official MCP Registry with search, cache and offline mode, one-tap install (written to `opencode.json` and connected right away), removal, an installed list with live status, and fields for headers/API keys. For OAuth, “Sign in” opens Settings → Extensions → MCP in the web UI. The built-in `phone` server cannot be removed.
 - `opencode.json` is no longer overwritten on setup or start: the app only merges its own keys (`update`, `mcp.servers.phone`) and keeps your MCP servers, plugins and settings. A broken file is kept as `opencode.json.broken-<time>.bak`.
 
-Not yet included: local MCP via npx/uvx (no Node.js or uv in the environment; such servers are marked “not available yet” in the catalog), SSE-only servers (OpenCode 2.3 connects remote MCP over Streamable HTTP), OAuth sign-in through Custom Tabs (stage 2), an in-app agent browser, raw USB fd passing (`termux-usb -e` / SCM_RIGHTS), ESP32 flashing with esptool over OTG, release signing, or store publication.
+Not yet included: local MCP via npx/uvx (no Node.js or uv in the environment; such servers are marked “not available yet” in the catalog), SSE-only servers (OpenCode 2.3 connects remote MCP over Streamable HTTP), OAuth sign-in through Custom Tabs (stage 2), an in-app agent browser, raw USB fd passing (`termux-usb -e` / SCM_RIGHTS), ESP32 flashing with esptool over OTG, or store publication.
 
 ## Install
 
-Distributed as a debug APK, not via Google Play. You can install over a previous 0.1.x build that uses the same signing certificate.
+**Back up your files and sessions before uninstalling 0.3.2 or earlier.** The new signing certificate requires a fresh install. Uninstalling deletes local data and the embedded Ubuntu environment. Settings and MCP plugins are available on the setup screen before starting the server.
 
-1. Download `opencode-mobile-0.3.1.apk` from [Releases](https://github.com/winnifredbalistreri60-prog/opencode-mobile/releases) (once a release is published) or build it yourself.
+1. Download `opencode-mobile-0.3.3.apk` from [Releases](https://github.com/winnifredbalistreri60-prog/opencode-mobile/releases) (once a release is published) or build it yourself.
 2. Allow installation from the chosen source and install the package.
 3. On the Setup screen, accept the unofficial-client disclaimer and tap **Install**. This needs a network connection and about 150 MB down / ~800 MB on disk (ubuntu-base + the OpenCode CLI).
 4. When you see “Ready: OpenCode …” (the version actually installed), tap **Start**. The official web UI opens.
@@ -49,7 +49,7 @@ confirmation. Without the “Install unknown apps” permission, “Open setting
 “Allow from this source” and come back, the dialog switches to “Install” by itself. The local server is stopped before
 installing. Data (rootfs, settings) is kept.
 
-**Manually.** A new version installs over 0.2.x / 0.1.x when the certificate matches (SHA-256 `65b96eb07abe416771b1a8c96184d87641d2e1cf51954ec340d40d34b32d2a90` for these debug builds). The rootfs is kept. Phone API scripts are refreshed on every Start.
+Signing certificate SHA-256 from 0.3.3 — `97710ae74f3935ae69b9eb4d6b36234db45584f0cf9972c19eb0c226c215a9fb`.
 
 ### Termux mode
 
@@ -110,14 +110,7 @@ Bluetooth, Wi-Fi connect and hardware sessions are on by default; NFC, camera an
 
 You need JDK 17+, the Android SDK (API 35/36), and (for emulator work) an x86_64 AVD.
 
-The debug keystore is **not** in git. Place it outside the repository and point to it from gitignored `local.properties`:
-
-```
-sdk.dir=/path/to/android-sdk
-debug.keystore=/path/to/debug-v0.1.keystore
-```
-
-Or set `OPENCODE_DEBUG_KEYSTORE`. If neither is set, Gradle falls back to the default Android debug key (the signature will not match an already installed 0.1.x build).
+For local debug builds, Gradle uses the Android debug key by default.
 
 ```bash
 ./gradlew assembleDebug testDebugUnitTest
@@ -128,10 +121,11 @@ Do not commit `local.properties`, `*.keystore`, `*.jks`, or `build/` / `.gradle/
 
 ### Cutting a release (maintainers)
 
-`scripts/make-release.sh` builds the APK, checks the signing certificate, computes sha256, and writes
-`dist/v<version>/opencode-mobile-<version>.apk`, `.sha256` and `opencode-mobile-version.json`. It publishes nothing.
-Upload both the APK and `opencode-mobile-version.json` to release `v<version>` and mark it latest.
-The script refuses test builds made with `-PocmUpdateTestServer=http://…` (local update server).
+Build with `./gradlew :app:assembleRelease`. Sign the APK externally with the release key. Keep the key and password outside Git. Prepare the APK, checksum and update manifest with the following command.
+
+```bash
+scripts/make-release.sh --apk /path/to/signed.apk --notes /path/to/notes.md
+```
 
 ## Screenshots
 

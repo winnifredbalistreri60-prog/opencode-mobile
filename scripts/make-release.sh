@@ -1,43 +1,40 @@
 #!/usr/bin/env bash
-# Build the OpenCode Mobile APK and prepare GitHub release assets.
+# Verify a signed OpenCode Mobile APK and prepare GitHub release assets.
 # Publishes NOTHING: it only writes files into the output directory.
 #
-#   scripts/make-release.sh [--out DIR] [--notes FILE] [--download-base URL] [--apk PATH] [--skip-build]
+#   scripts/make-release.sh [--out DIR] [--notes FILE] [--download-base URL] --apk PATH
 #
 # Output (DIR, default dist/v<version>/):
 #   opencode-mobile-<version>.apk
 #   opencode-mobile-<version>.apk.sha256
 #   opencode-mobile-version.json   <- manifest read by the in-app updater
 #
-# Upload BOTH the APK and opencode-mobile-version.json to the GitHub release v<version>
+# Upload all three assets to the GitHub release v<version>
 # (mark it "latest"). The app reads
 #   https://github.com/<repo>/releases/latest/download/opencode-mobile-version.json
-# The keystore is read by Gradle (local.properties debug.keystore or OPENCODE_DEBUG_KEYSTORE);
-# this script never prints or copies it.
+# Supply the signed release APK. Signing material stays outside the repository.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="winnifredbalistreri60-prog/opencode-mobile"
-EXPECTED_CERT="65b96eb07abe416771b1a8c96184d87641d2e1cf51954ec340d40d34b32d2a90"
-OUT="" NOTES_FILE="" DOWNLOAD_BASE="" APK_IN="" SKIP_BUILD=0
+EXPECTED_CERT="97710ae74f3935ae69b9eb4d6b36234db45584f0cf9972c19eb0c226c215a9fb"
+OUT="" NOTES_FILE="" DOWNLOAD_BASE="" APK_IN=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="$2"; shift 2 ;;
     --notes) NOTES_FILE="$2"; shift 2 ;;
     --download-base) DOWNLOAD_BASE="$2"; shift 2 ;;   # test servers only
-    --apk) APK_IN="$2"; SKIP_BUILD=1; shift 2 ;;
-    --skip-build) SKIP_BUILD=1; shift ;;
+    --apk) APK_IN="$2"; shift 2 ;;
     -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
+APK_SRC="${APK_IN:?Pass --apk PATH to a signed release APK}"
+APK_SRC="$(realpath "$APK_SRC")"
+if [ -n "$NOTES_FILE" ]; then NOTES_FILE="$(realpath "$NOTES_FILE")"; fi
 cd "$ROOT"
-if [ "$SKIP_BUILD" = 0 ]; then
-  ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
-fi
-APK_SRC="${APK_IN:-app/build/outputs/apk/debug/app-debug.apk}"
 [ -f "$APK_SRC" ] || { echo "APK not found: $APK_SRC" >&2; exit 1; }
 
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$(sed -n 's/^sdk.dir=//p' local.properties 2>/dev/null)}}"
@@ -61,7 +58,7 @@ if [ "$CERT" != "$EXPECTED_CERT" ]; then
 fi
 if [ "$(unzip -p "$APK_SRC" 'classes*.dex' 2>/dev/null | grep -ac "TEST http" || true)" != 0 ]; then
   echo "This APK was built with -PocmUpdateTestServer (test update server). Refusing." >&2
-  [ -n "$DOWNLOAD_BASE" ] || exit 1
+  exit 1
 fi
 
 OUT="${OUT:-dist/v$NAME}"
@@ -87,4 +84,4 @@ PY
 echo "Prepared release v$NAME (versionCode $CODE) in $OUT:"
 echo "  $ASSET  sha256 $SHA  size $SIZE"
 echo "  opencode-mobile-version.json -> ${BASE%/}/$ASSET"
-echo "Nothing was published. Upload both files to the GitHub release v$NAME and mark it latest."
+echo "Nothing was published. Upload all three files to the GitHub release v$NAME and mark it latest."
