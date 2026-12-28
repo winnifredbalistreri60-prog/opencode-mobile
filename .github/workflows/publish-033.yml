@@ -1,0 +1,32 @@
+name: Publish OpenCode Mobile 0.3.3
+on:
+  push:
+    branches: ['release-assets/0.3.3']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'winnifredbalistreri60-prog/opencode-mobile'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check release files
+        working-directory: release-assets
+        run: |
+          set -eu
+          cat parts/*.part > opencode-mobile-0.3.3.apk
+          sha256sum -c <<'SUMS'
+          cf3fa9ae0b6421901c264a02bac3567de6c563859a71df3b0e797f78ed1c1fb1  opencode-mobile-0.3.3.apk
+          d24ee0cc6b69863eda8127acbcae4068adf66729d9df48e34ee367fc568436b3  opencode-mobile-0.3.3.apk.sha256
+          ac49b35a7f84474b748f802277fe2f4ae53bae40d7379ad065082bed81c40215  opencode-mobile-version.json
+          b392b62fa8d6f112fe9258ffb74c6e9aac8d4ea43903756b66c8f5ef40251e1b  release-notes.md
+          SUMS
+      - name: Publish signed APK and update metadata
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.3.3 --repo "$GITHUB_REPOSITORY" --target 9df7d09e92daacb79cbc071a00a828cb97489bb0 --title 'OpenCode Mobile 0.3.3' --notes-file release-notes.md --latest opencode-mobile-0.3.3.apk opencode-mobile-0.3.3.apk.sha256 opencode-mobile-version.json
