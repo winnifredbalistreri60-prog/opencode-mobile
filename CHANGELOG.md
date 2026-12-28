@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4 — 2026-12-28
+
+Release build, versionCode 16. Installs over 0.3.3 with the same signing certificate.
+
+- Use the blue OpenCode Dev launcher icon from 0.4.0 for both standard and round launchers. Notification icons are unchanged.
+
 ## 0.3.3 — 2026-12-28
 
 Release build, versionCode 15. Back up local data and uninstall earlier builds before installing this version. The signing certificate has changed.

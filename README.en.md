@@ -4,11 +4,11 @@ Unofficial Android client for [OpenCode](https://opencode.ai). **This is not a p
 
 The app runs the official Linux `opencode serve` binary (linux-arm64 or linux-x64) inside an Ubuntu 24.04 PRoot environment and shows the **official web UI** in a WebView. A built-in Phone API (Termux:API-compatible command names plus an MCP server named `phone`) lets the agent use device sensors and features.
 
-Package `ru.dredd20.opencode` · **0.3.3** (versionCode 15)
+Package `ru.dredd20.opencode` · **0.3.4** (versionCode 16)
 
 [Русский README](README.md) · [Changelog](CHANGELOG.md) · [Third-party notices](NOTICE)
 
-## What 0.3.3 includes
+## What 0.3.4 includes
 
 - Embedded mode: Ubuntu 24.04 + the latest official OpenCode under PRoot, web UI sign-in without typing the serve password (native `/api/pair` + `/auth/connect/{code}`).
 - Termux and Remote modes (connect to an already running `opencode serve`).
@@ -25,9 +25,11 @@ Not yet included: local MCP via npx/uvx (no Node.js or uv in the environment; su
 
 ## Install
 
+Install 0.3.4 over 0.3.3 to get the blue launcher icon. Both versions use the same signing certificate.
+
 **Back up your files and sessions before uninstalling 0.3.2 or earlier.** The new signing certificate requires a fresh install. Uninstalling deletes local data and the embedded Ubuntu environment. Settings and MCP plugins are available on the setup screen before starting the server.
 
-1. Download `opencode-mobile-0.3.3.apk` from [Releases](https://github.com/winnifredbalistreri60-prog/opencode-mobile/releases) (once a release is published) or build it yourself.
+1. Download `opencode-mobile-0.3.4.apk` from [Releases](https://github.com/winnifredbalistreri60-prog/opencode-mobile/releases) (once a release is published) or build it yourself.
 2. Allow installation from the chosen source and install the package.
 3. On the Setup screen, accept the unofficial-client disclaimer and tap **Install**. This needs a network connection and about 150 MB down / ~800 MB on disk (ubuntu-base + the OpenCode CLI).
 4. When you see “Ready: OpenCode …” (the version actually installed), tap **Start**. The official web UI opens.
